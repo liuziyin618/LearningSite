@@ -1,0 +1,832 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  admin
+  parent
+  child
+}
+
+enum SubmissionStatus {
+  pending
+  approved
+  rejected
+  voided
+}
+
+enum WordStatus {
+  pending
+  active
+  archived
+}
+
+enum TaskStatus {
+  available
+  claimed
+  pending
+  completed
+}
+
+model User {
+  id               String    @id @default(cuid())
+  username         String    @unique
+  name             String
+  passwordHash     String
+  role             Role
+  active           Boolean   @default(true)
+  parentId         String?
+  selfStudy        Boolean   @default(false)
+  wordSource       String    @default("family")
+  sourceParentId   String?
+  learningPausedAt DateTime?
+  learningOffsetMs Float     @default(0)
+  createdAt        DateTime  @default(now())
+  sessions         Session[]
+  weeklyBonusSettings WeeklyBonusSettings?
+  vocabularyDrafts VocabularyDraft[]
+  mathMistakes      MathMistake[]
+  mathMistakePapers MathMistakePaper[]
+  mathMistakeImages MathMistakeImage[]
+  mathMistakeScores MathMistakeScoreAttempt[]
+
+  @@index([parentId])
+}
+
+model WeeklyBonusSettings {
+  childId     String   @id
+  child       User     @relation(fields: [childId], references: [id], onDelete: Cascade)
+  enabled     Boolean  @default(true)
+  nextWeekKey String
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+model MathTopicProgress {
+  childId     String
+  topicCode   String
+  completed   Boolean  @default(false)
+  completedAt DateTime?
+  updatedById String
+  updatedAt   DateTime @updatedAt
+
+  @@id([childId, topicCode])
+}
+
+model MathRun {
+  id                 String   @id @default(cuid())
+  childId            String
+  topicCode          String
+  mode               String
+  level              Int
+  stage              Int?
+  status             String   @default("active")
+  problems           Json
+  answers            Json     @default("[]")
+  cursor             Int      @default(0)
+  attemptedCount     Int      @default(0)
+  correctCount       Int      @default(0)
+  startedAt          DateTime @default(now())
+  finishedAt         DateTime?
+  elapsedMs          Float?
+  rateSnapshot       Json
+  factorSnapshot     Json?
+  rewardSubmissionId String?  @unique
+
+  @@index([childId, startedAt])
+  @@index([childId, mode, status, correctCount])
+}
+
+model MathStageProgress {
+  childId     String
+  topicCode   String
+  stage       Int
+  passedRunId String   @unique
+  passedAt    DateTime
+
+  @@id([childId, topicCode, stage])
+}
+
+model Session {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model LoginAttempt {
+  key       String   @id
+  count     Int      @default(0)
+  expiresAt DateTime
+}
+
+model Invite {
+  id          String   @id @default(cuid())
+  tokenHash   String   @unique
+  createdById String
+  usedById    String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+}
+
+model Rule {
+  code          String    @id
+  name          String
+  category      String
+  rewardSeconds Int
+  description   String
+  onceOnly      Boolean   @default(false)
+  active        Boolean   @default(true)
+  inputKind     String    @default("special")
+  custom        Boolean   @default(false)
+  deletedAt     DateTime?
+  updatedAt     DateTime  @updatedAt
+}
+
+model Submission {
+  id              String           @id @default(cuid())
+  requestKey      String?          @unique
+  childId         String
+  submittedById   String
+  ruleCode        String
+  payload         Json
+  rateSnapshot    Json?
+  status          SubmissionStatus @default(pending)
+  note            String           @default("")
+  rejectionReason String?
+  reviewedById    String?
+  reviewedAt      DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  ledger          LedgerEntry[]
+
+  @@index([childId, status])
+}
+
+model SubmissionAudit {
+  id           String   @id @default(cuid())
+  submissionId String
+  actorId      String
+  action       String
+  before       Json?
+  after        Json?
+  reason       String   @default("")
+  createdAt    DateTime @default(now())
+
+  @@index([submissionId])
+}
+
+model LedgerEntry {
+  id              String       @id @default(cuid())
+  childId         String
+  deltaSeconds    Int
+  ruleCode        String
+  ruleName        String
+  type            String
+  sourceKey       String?      @unique
+  rawInput        Json
+  reason          String
+  actorId         String
+  registeredById  String
+  submissionId    String?
+  submission      Submission?  @relation(fields: [submissionId], references: [id])
+  reversesEntryId String?      @unique
+  reversalOf      LedgerEntry? @relation("Reversal", fields: [reversesEntryId], references: [id])
+  reversal        LedgerEntry? @relation("Reversal")
+  createdAt       DateTime     @default(now())
+
+  @@index([childId, createdAt])
+}
+
+model MathCarry {
+  childId String @id
+  seconds Int    @default(0)
+}
+
+model Exam {
+  id           String   @id @default(cuid())
+  childId      String
+  submissionId String   @unique
+  kind         String
+  score        Int
+  examDate     String
+  description  String
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@index([childId, kind, examDate])
+}
+
+model ExamReward {
+  id            String @id @default(cuid())
+  childId       String
+  ruleCode      String
+  firstExamId   String
+  secondExamId  String
+  ledgerEntryId String @unique
+
+  @@unique([childId, ruleCode, firstExamId])
+  @@unique([childId, ruleCode, secondExamId])
+}
+
+model Word {
+  id                String             @id @default(cuid())
+  term              String
+  bookCode          String             @default("grammar")
+  pronunciationKey  String             @default("")
+  phonetic          String             @default("")
+  phoneticUK        String             @default("")
+  phoneticUS        String             @default("")
+  meaning           String
+  example           String             @default("")
+  phrases           String             @default("")
+  tags              String             @default("")
+  status            WordStatus         @default(pending)
+  createdById       String
+  approvedById      String?
+  rewardGrantedAt   DateTime?
+  createdAt         DateTime           @default(now())
+  grammar           String             @default("")
+  entryOrder        Int                @default(autoincrement())
+  roots             String             @default("")
+  usageNotes        String             @default("")
+  synonyms          String             @default("")
+  antonyms          String             @default("")
+  collocations      String             @default("")
+  etymology         String             @default("")
+  sourceNotes       String             @default("")
+  studyCard         String             @default("")
+  removals LearnerWordRemoval[]
+  importedDrafts    VocabularyDraft[]
+  progress          WordProgress[]
+  taskWords         TaskWord[]
+  weeklyReviewWords WeeklyReviewWord[]
+
+  @@unique([bookCode, term])
+  @@index([bookCode, status])
+  @@index([bookCode, entryOrder])
+}
+
+model WordProgress {
+  id                 String    @id @default(cuid())
+  wordId             String
+  word               Word      @relation(fields: [wordId], references: [id])
+  childId            String
+  firstLearnedAt     DateTime
+  passedCount        Int       @default(1)
+  reviewCount        Int       @default(0)
+  forgottenCount     Int       @default(0)
+  extraReviews       Int       @default(0)
+  reviewPaused       Boolean   @default(false)
+  reviewIntervalDays Int?
+  dictationAttempts  Int       @default(0)
+  dictationCorrect   Int       @default(0)
+  lastDictationAt    DateTime?
+  nextReviewAt       DateTime
+  lastReviewedAt     DateTime?
+  needsPractice      Boolean   @default(false)
+  rewardGrantedAt    DateTime?
+
+  @@unique([childId, wordId])
+  @@index([childId, nextReviewAt])
+}
+
+model LearningTask {
+  id                     String             @id @default(cuid())
+  childId                String
+  weekKey                String
+  slot                   Int
+  kind                   String
+  status                 TaskStatus         @default(available)
+  scheduledDate          String
+  claimedDate            String?
+  submissionId           String?            @unique
+  claimedAt              DateTime?
+  completedAt            DateTime?
+  studiedAt              DateTime?
+  learningStudiedAt      DateTime?
+  weeklyReviewPreparedAt DateTime?
+  dictation              Json?
+  createdAt              DateTime           @default(now())
+  words                  TaskWord[]
+  weeklyReviewWords      WeeklyReviewWord[]
+
+  @@unique([childId, weekKey, slot])
+  @@index([childId, status])
+  @@index([childId, studiedAt])
+  @@index([childId, learningStudiedAt])
+}
+
+model DailyWordReview {
+  childId     String
+  dateKey     String
+  wordId      String
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@id([childId, dateKey, wordId])
+}
+
+model WordReviewQueue {
+  childId    String
+  wordId     String
+  eligibleAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@id([childId, wordId])
+}
+
+// Separate from the learning clock: missed review days do not move weekly goals.
+model WordReviewDay {
+  childId      String
+  dateKey      String
+  studiedAt    DateTime?
+  settledAt    DateTime?
+  shiftedWords Int       @default(0)
+
+  @@id([childId, dateKey])
+  @@index([childId, settledAt, dateKey])
+}
+
+model WeeklyWordGoal {
+  id             String    @id @default(cuid())
+  childId        String
+  weekKey        String
+  targetWords    Int       @default(30)
+  rewardSeconds  Int
+  completedWords Int?
+  completedTasks Int?
+  settledAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([childId, weekKey])
+}
+
+model OiKnowledgePoint {
+  id          String       @id
+  stageCode   String
+  stageName   String
+  topicNumber Int
+  topicTitle  String
+  content     String
+  position    Int
+  sourceRow   Int
+  ownerChildId String?
+  progress    OiProgress[]
+  notes       OiNote[]
+
+  @@index([position])
+}
+
+model OiNotebook {
+  id String @id
+  childId String
+  parentId String?
+  title String
+  position Int @default(0)
+  parent OiNotebook? @relation("oiTree", fields:[parentId,childId],references:[id,childId],onDelete:Restrict)
+  children OiNotebook[] @relation("oiTree")
+  notes OiNote[]
+  @@unique([id,childId])
+  @@index([childId,parentId])
+}
+
+model OiNoteVersion {
+  noteId String
+  version Int
+  note OiNote @relation(fields:[noteId],references:[id],onDelete:Cascade)
+  snapshot Json
+  source String
+  createdAt DateTime @default(now())
+  @@id([noteId,version])
+}
+
+model OiAsset {
+  id String @id
+  noteId String
+  note OiNote @relation(fields:[noteId],references:[id],onDelete:Cascade)
+  name String
+  mime String
+  size Int
+  bytes Bytes
+  @@index([noteId])
+}
+
+model OiNote {
+  notebookId String?
+  notebook OiNotebook? @relation(fields:[notebookId,childId],references:[id,childId],onDelete:Restrict)
+  richBody Json?
+  tags String[] @default([])
+  pinned Boolean @default(false)
+  favorite Boolean @default(false)
+  createdAt DateTime @default(now())
+  deletedAt DateTime?
+  versions OiNoteVersion[]
+  assets OiAsset[]
+  id          String            @id
+  childId     String
+  pointId     String?
+  point       OiKnowledgePoint? @relation(fields: [pointId], references: [id])
+  title       String
+  body        String
+  version     Int               @default(1)
+  updatedAt   DateTime          @updatedAt
+  updatedById String
+
+  @@unique([childId, pointId])
+  @@index([childId, updatedAt])
+}
+
+model OiProgress {
+  queuePosition Int?
+  id          String           @id @default(cuid())
+  childId     String
+  pointId     String
+  point       OiKnowledgePoint @relation(fields: [pointId], references: [id])
+  completed   Boolean          @default(false)
+  completedAt DateTime?
+  imported    Boolean          @default(false)
+  updatedById String
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([childId, pointId])
+}
+
+model OiImport {
+  id         String   @id @default(cuid())
+  childId    String
+  source     String
+  importedAt DateTime @default(now())
+
+  @@unique([childId, source])
+}
+
+model TaskWord {
+  id         String       @id @default(cuid())
+  taskId     String
+  task       LearningTask @relation(fields: [taskId], references: [id])
+  wordId     String
+  word       Word         @relation(fields: [wordId], references: [id])
+  kind       String
+  result     String?
+  reviewedAt DateTime?
+
+  @@unique([taskId, wordId])
+}
+
+model ReviewLog {
+  id         String    @id @default(cuid())
+  wordId     String
+  childId    String
+  actorId    String
+  taskId     String?
+  outcome    String
+  learningAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([wordId, createdAt])
+  @@index([childId, learningAt])
+}
+
+model Essay {
+  id              String          @id @default(cuid())
+  title           String
+  body            String
+  active          Boolean         @default(true)
+  rewardGrantedAt DateTime?
+  needsRecite     Boolean         @default(false)
+  createdById     String
+  createdAt       DateTime        @default(now())
+  progress        EssayProgress[]
+}
+
+model EssayProgress {
+  id              String    @id @default(cuid())
+  essayId         String
+  essay           Essay     @relation(fields: [essayId], references: [id])
+  childId         String
+  rewardGrantedAt DateTime?
+  needsRecite     Boolean   @default(false)
+
+  @@unique([childId, essayId])
+}
+
+model Assessment {
+  id           String   @id @default(cuid())
+  childId      String
+  actorId      String
+  kind         String
+  itemIds      Json
+  forgottenIds Json?
+  answers      Json?
+  status       String   @default("pending")
+  dateKey      String
+  createdAt    DateTime @default(now())
+}
+
+model WeeklyReviewWord {
+  taskId      String
+  wordId      String
+  childId     String
+  source      String
+  completedAt DateTime?
+  task        LearningTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  word        Word         @relation(fields: [wordId], references: [id])
+
+  @@id([taskId, wordId])
+  @@index([childId, completedAt])
+}
+
+model HomeworkSettings {
+  childId              String    @id
+  arrivalMinute        Int       @default(1020)
+  dinnerStartMinute    Int       @default(1050)
+  dinnerEndMinute      Int       @default(1080)
+  endMinute            Int       @default(1290)
+  focusMinutes         Int       @default(30)
+  restMinutes          Int       @default(10)
+  mathPageMinutes      Int       @default(20)
+  subjectMinutes       Json      @default("{\"语文\":20,\"英语\":20,\"数学\":20}")
+  subjects             String[]  @default(["语文", "英语", "数学"])
+  kinds                String[]  @default(["复习书本＋课堂笔记", "改今日错题", "写作业", "以前错题打印测试"])
+  rewardSeconds        Int       @default(120)
+  penaltySeconds       Int       @default(120)
+  penaltyMatchesReward Boolean   @default(true)
+  autoPenalty          Boolean   @default(false)
+  pausedAt             DateTime?
+  needsReplan          Boolean   @default(false)
+  updatedAt            DateTime  @updatedAt
+}
+
+model HomeworkTemplate {
+  wordStudy Boolean @default(false)
+  id               String   @id @default(cuid())
+  childId          String
+  title            String
+  subject          String
+  kind             String
+  period           String   @default("daily")
+  requirements     String   @default("")
+  estimatedMinutes Int      @default(10)
+  weekdays         Int[]    @default([1, 2, 3, 4, 5])
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  @@index([childId, active])
+}
+
+model HomeworkTask {
+  wordStudy Boolean @default(false)
+  wordReplay Boolean @default(false)
+  id                String               @id @default(cuid())
+  childId           String
+  title             String
+  subject           String
+  kind              String
+  period            String               @default("daily")
+  requirements      String               @default("")
+  estimatedMinutes  Int
+  pages             Float?
+  plannedDate       String
+  deadline          DateTime
+  fixedDeadline     Boolean              @default(false)
+  deadlineSuspended Boolean              @default(false)
+  allowEarly        Boolean              @default(false)
+  rewardSeconds     Int                  @default(120)
+  penaltySeconds    Int                  @default(120)
+  rewardEligible    Boolean              @default(true)
+  parentTaskId      String?
+  parentTask        HomeworkTask?        @relation("HomeworkSteps", fields: [parentTaskId], references: [id])
+  steps             HomeworkTask[]       @relation("HomeworkSteps")
+  linkedWordTaskId  String?
+  templateKey       String?              @unique
+  status            String               @default("available")
+  runStartedAt      DateTime?
+  elapsedSeconds    Int                  @default(0)
+  claimedAt         DateTime?
+  submittedAt       DateTime?
+  completedAt       DateTime?
+  submissionId      String?              @unique
+  completionNote    String               @default("")
+  feedback          String               @default("")
+  penaltyStatus     String               @default("none")
+  waivedReward      Boolean              @default(false)
+  createdById       String
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  attachments       HomeworkAttachment[]
+
+  @@index([childId, plannedDate, status])
+  @@index([childId, deadline])
+}
+
+model HomeworkDay {
+  id                String   @id @default(cuid())
+  childId           String
+  dateKey           String
+  arrivalMinute     Int
+  dinnerStartMinute Int
+  dinnerEndMinute   Int
+  endMinute         Int
+  focusMinutes      Int
+  restMinutes       Int
+  blocks            Json
+  publishedAt       DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([childId, dateKey])
+}
+
+model HomeworkAudit {
+  id        String   @id @default(cuid())
+  childId   String
+  taskId    String?
+  actorId   String
+  action    String
+  detail    Json
+  createdAt DateTime @default(now())
+
+  @@index([childId, createdAt])
+}
+
+model HomeworkAttachment {
+  id           String       @id @default(cuid())
+  taskId       String
+  task         HomeworkTask @relation(fields: [taskId], references: [id])
+  uploadedById String
+  name         String
+  mime         String
+  bytes        Bytes
+  createdAt    DateTime     @default(now())
+
+  @@index([taskId])
+}
+
+model HomeworkDayTemplate {
+  id String @id @default(cuid())
+  childId String
+  title String
+  weekdays Int[] @default([0,1,2,3,4,5,6])
+  options Json
+  items Json
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([childId, active])
+}
+
+// Public source entries remain immutable; each family keeps its own editorial draft.
+model VocabularyDraft {
+  id             String   @id @default(cuid())
+  ownerId        String
+  owner          User @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "VocabularyDraft_owner_fkey")
+  sourceKey      String
+  term           String
+  content        Json
+  status         String   @default("pending")
+  version        Int      @default(1)
+  importedWordId String?
+  importedWord   Word? @relation(fields: [importedWordId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "VocabularyDraft_imported_fkey")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([ownerId, sourceKey])
+  @@index([ownerId, status])
+}
+
+// Learner-scoped removal: shared word content and completed history remain intact.
+model LearnerWordRemoval {
+  childId String
+  wordId String
+  removedById String
+  removedAt DateTime @default(now())
+  word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
+
+  @@id([childId, wordId])
+  @@index([wordId])
+}
+
+
+model MathMistake {
+  id          String                @id @default(cuid())
+  childId     String
+  child       User                  @relation(fields: [childId], references: [id], onDelete: Cascade)
+  createdById String
+  question    Json
+  imageId     String?
+  image       MathMistakeImage?      @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  masteredAt  DateTime?
+  childConfirmedAt DateTime?
+  wrongCountAdjustment Int @default(0)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  events      MathMistakeEvent[]
+  paperItems  MathMistakePaperItem[]
+  variants    MathMistakeVariant[]
+
+  @@index([childId, createdAt])
+}
+
+model MathMistakeImage {
+  id          String                @id @default(cuid())
+  childId     String
+  child       User                  @relation(fields: [childId], references: [id], onDelete: Cascade)
+  jpeg        Bytes
+  mistakes    MathMistake[]
+  paperItems  MathMistakePaperItem[]
+
+  @@index([childId])
+}
+
+model MathMistakeEvent {
+  id          String      @id
+  mistakeId   String
+  mistake     MathMistake @relation(fields: [mistakeId], references: [id], onDelete: Cascade)
+  outcome     String
+  note        String
+  occurredAt  DateTime
+  createdAt   DateTime    @default(now())
+  createdById String
+
+  @@index([mistakeId, occurredAt])
+}
+
+model MathMistakePaper {
+  id          String                 @id @default(cuid())
+  childId     String
+  child       User                   @relation(fields: [childId], references: [id], onDelete: Cascade)
+  createdById String
+  title       String
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+  testedAt    DateTime?
+  note        String                 @default("")
+  items       MathMistakePaperItem[]
+
+  @@index([childId, createdAt])
+}
+
+model MathMistakePaperItem {
+  id          String           @id @default(cuid())
+  paperId     String
+  paper       MathMistakePaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  mistakeId   String?
+  mistake     MathMistake?     @relation(fields: [mistakeId], references: [id], onDelete: SetNull)
+  imageId     String?
+  image       MathMistakeImage? @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  position    Int
+  variant     Boolean
+  question    Json
+  outcome     String?
+  childConfirmedAt DateTime?
+  note        String           @default("")
+  review      MathMistakePaperItemReview?
+
+  @@unique([paperId, position])
+  @@index([mistakeId])
+}
+
+model MathMistakePaperItemReview {
+  itemId       String              @id
+  item         MathMistakePaperItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  analysis     Json
+  reviewedById String
+  reviewedAt   DateTime            @updatedAt
+}
+
+
+model MathMistakeVariant {
+  id          String      @id
+  mistakeId   String
+  mistake     MathMistake @relation(fields: [mistakeId], references: [id], onDelete: Cascade)
+  fingerprint String
+  question    Json
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([mistakeId, fingerprint])
+  @@index([mistakeId, createdAt])
+}
+
+model MathMistakeScoreAttempt {
+  id         String    @id
+  childId    String
+  child      User      @relation(fields: [childId], references: [id], onDelete: Cascade)
+  sourceKey  String
+  title      String
+  kind       String
+  outcome    String?
+  occurredAt DateTime?
+  createdAt  DateTime  @default(now())
+  position   Int       @default(0)
+
+  @@index([childId, occurredAt])
+}

@@ -1,0 +1,35 @@
+.mp-page { max-width:235mm; margin:0 auto; padding:18px; color:#10151c; }
+.mp-controls { display:flex; flex-wrap:wrap; justify-content:space-between; background:#eef4ff; padding:10px; border-radius:10px; margin:0 0 14px; }
+.mp-sheet { background:white; max-width:210mm; margin:0 auto; padding:12mm 13mm; border:1px solid #e2e6eb; }
+.mp-heading { text-align:center; margin-bottom:6mm; padding-bottom:5mm; border-bottom:1px solid #767676; }
+.mp-heading h1 { font-size:1.5rem; margin:0 0 2mm; overflow-wrap:anywhere; }
+.mp-heading p { margin:0 0 4mm; }
+.mp-fields { display:flex; justify-content:center; flex-wrap:wrap; gap:4mm 12mm; }
+.mp-questions { display:grid; gap:5mm; margin:0; padding:0; list-style:none; }
+.mp-question { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:3mm; break-inside:avoid; }
+.mp-number { line-height:1.75; }
+.mp-question-content { min-width:0; }
+.mp-question-content p { margin:0; line-height:1.75; }
+.mp-diagram { display:block; max-width:100%; max-height:75mm; object-fit:contain; margin:3mm 0; }
+.mp-diagram.mm-image-statement { max-height:210mm; height:auto; }
+.mp-writing-space { height:18mm; }
+.mp-grade-hint { max-width:210mm; margin:0 auto 10px; color:#415b7c; font-size:.9rem; }
+.mp-grade { display:block; margin:6px 0; }
+.mp-grade-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.mp-grade-controls .mp-grade-button { min-height:34px; padding:5px 9px; }
+.mp-grade .mp-grade-dialog { max-width:740px; }
+.mp-grade-photo { max-height:180px; }
+.mp-grade .modal { color:#192f4e; }
+@media (max-width:600px) { .mp-page { padding:8px; } .mp-sheet { padding:7mm 5mm; } }
+@media print {
+  @page { size:A4; margin:13mm; }
+  html:has(.mp-page),body:has(.mp-page) { width:auto; min-width:0; background:white; }
+  .mp-page { max-width:none; margin:0; padding:0; }
+  .mp-controls,.mp-screen-only { display:none !important; }
+  .mp-sheet { padding:0; max-width:none; border:0; }
+  .mp-heading { break-after:avoid; }
+  .mp-questions { display:block; }
+  .mp-question { margin:0 0 5mm; }
+  .mp-page .mq-text { font-size:11pt; }
+  .mp-page .mq-display-formula { overflow:visible; }
+}
