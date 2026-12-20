@@ -32,4 +32,3 @@ npm run dev
 
 - 启用高考词条前，需逐词核验英美音标和录音。
 - 数学错题的 AI 识别与相似题生成需配置 `DEEPSEEK_API_URL` 和 `DEEPSEEK_API_KEY`。未配置时可手动录题。
-- 请勿提交 `.env`、密钥或个人学习资料。
